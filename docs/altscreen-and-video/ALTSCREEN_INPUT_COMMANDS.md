@@ -129,9 +129,15 @@ out. Such a count, or one from an older version, is not certain: the next restor
 18 steps, visibly, and stores the count plus 32 to mark it as certain. The hook logs what the
 phone drew after each step (`cluster zoom sent`).
 
-A view-area change makes Maps start its scene over all the way in (seen in a car at a cold start,
-where the stock View state came 6 s after CarPlay). The restore then runs again, 1 s after the
-acknowledged change. To avoid that at every cold start, the last View state is stored (key 1054)
+A View press used to send `updateViewArea` and, because the URL differs in `maneuverLayout`,
+`showUI`. In a car Maps was then all the way in or nearly so, after four of four presses while
+driving. Which of the two commands drops the zoom is not known. While no route runs (byte 1 of
+`CMD_ALT_RGI`) there is no card to place, so `showUI` is left out; the next route start sends the
+URL for the view that is up. The restore runs again only if the video shows that the zoom is
+gone: the hook compares the average P-frame before the change with 0.7 to 1.3 s after it
+(`zoom_watch.h`, less than half counts as dropped, `map zoom kept/dropped by the view change` in
+the log) and reports it as `CMD_ALT_ZOOM_ACK` with direction 0. During a restore the picture
+changes anyway, so a View change then starts the restore over at once. To avoid that at every cold start, the last View state is stored (key 1054)
 and used until the stock model reports. Replayed steps carry byte 1 = 1, which exempts them from
 `ALTSCREEN_ZOOM_INVERT`. Not confirmed on a car: how many levels Maps has, how far
 out it starts, and whether it takes every step while its picture is still hidden.

@@ -38,6 +38,7 @@
 #include "../../common/alt_timing_stats.h"
 #include "avcc_config.h"
 #include "command_policy.h"
+#include "zoom_watch.h"
 #include "receiver_io.h"
 #include "../../common/alt_monotonic_condition.h"
 #ifdef __QNX__
@@ -1807,6 +1808,8 @@ static int alt_add_response_stream(void *responseParams, void *streamDesc)
 #define ALT_HDR_SIZE  128
 #define ALT_MAX_BODY  (4u * 1024 * 1024)
 static volatile uint32_t g_alt_video_frames, g_alt_video_bytes; /* for alt_zoom_log */
+static zoom_watch_t g_alt_zoom_watch;
+static void alt_zoom_watch_frame(uint32_t size);
 #if ENABLE_LOGGING || ENABLE_ALTSCREEN_PACE_TRACE
 static uint64_t alt_pace_now_us(void)
 {
@@ -2024,6 +2027,7 @@ static void alt_recv_loop(altslot_t *slot, int fd, uint32_t av_gen)
                 int have_adv = advert_published_state(slot->session, &adv_zone);
                 int cur_zone = alt_zone_mode_get();
                 stream_has_idr = 1;
+                zoom_watch_begin(&g_alt_zoom_watch);
                 LOG_INFO(LOG_MODULE,
                          "alt recv: first IDR arrived at frame#%lu (body=%u)",
                          nframes, bodySize);
@@ -2086,6 +2090,7 @@ static void alt_recv_loop(altslot_t *slot, int fd, uint32_t av_gen)
             ++nframes;
             (void)__sync_fetch_and_add(&g_alt_video_frames, 1u);
             (void)__sync_fetch_and_add(&g_alt_video_bytes, (uint32_t)bodySize);
+            if (frame_valid && !is_idr) alt_zoom_watch_frame((uint32_t)bodySize);
             /* Recovery retries are generation-scoped and timer-driven by the
              * forwarder, including when this phone scene produces no frames. */
 #if ENABLE_LOGGING || ENABLE_ALTSCREEN_PACE_TRACE
@@ -2784,6 +2789,8 @@ enum {
 static volatile int g_alt_zone_mode = ALT_ZONE_FULLSCREEN;
 /* Java's confirmed RGI presentation (CMD_ALT_RGI); selects the Maps cluster URL. */
 static volatile int g_alt_rgi_active = 0;
+/* Java: no route is running, so Maps has no turn card to place (CMD_ALT_RGI byte 1). */
+static volatile int g_alt_route_idle = 0;
 
 static int alt_zone_mode_get(void) { return __atomic_load_n(&g_alt_zone_mode, __ATOMIC_ACQUIRE); }
 static void alt_zone_mode_set(int mode) {
@@ -2814,6 +2821,12 @@ static void zone_send_ack(int mode, int status)
     bus_send(CMD_ALT_ZONE_ACK, 0, ack, sizeof(ack));
 }
 
+/* The two URLs differ only in maneuverLayout: map with Maps' own cards. */
+static int alt_url_has_cards(const char *url)
+{
+    return strncmp(url, "maps:/car/instrumentcluster?", 28) == 0;
+}
+
 static void zone_post_ack_show_ui(uint32_t gen, int mode, int status)
 {
     int have_ui;
@@ -2837,6 +2850,13 @@ static void zone_post_ack_show_ui(uint32_t gen, int mode, int status)
      * (showETAWithTurnCard=1) with initWithLayout: (flag 0) unless
      * setLayoutOverride: mutates it from the automatic position (#212). */
     const char *want_url = alt_cluster_url_for_mode(mode);
+    /* Without a route there is no card to place, and showing the scene again may cost the
+     * map its zoom. The next route start sends the URL that fits the view. */
+    if (last_url && __atomic_load_n(&g_alt_route_idle, __ATOMIC_ACQUIRE) &&
+        alt_url_has_cards(want_url) && alt_url_has_cards(last_url)) {
+        LOG_INFO(LOG_MODULE, "alt: showUI not needed for mode=%s, no route", alt_zone_name(mode));
+        return;
+    }
     if (!last_url || alt_show_ui_needs_auto_prime(mode, want_url) ||
         strcmp(want_url, last_url))
         (void)alt_show_ui_for_mode(gen, mode, "viewArea-ack");
@@ -2859,6 +2879,7 @@ static void zone_cmd_done(int status, void *resp, void *ctx)
     }
     LOG_INFO(LOG_MODULE, "updateViewArea ack: mode=%d gen=%u status=%d%s",
              mode, (unsigned)gen, status, ap_status(status));
+    if (status == 0) zoom_watch_arm(&g_alt_zoom_watch);
     zone_send_ack(mode, status);
     zone_post_ack_show_ui(gen, mode, status);
 }
@@ -3635,7 +3656,14 @@ static void rgi_on_cmd(uint16_t type, uint8_t flags, const uint8_t *payload, uin
     (void)type; (void)flags; (void)ctx;
     if (!payload || len < 1) return;
     int active = payload[0] ? 1 : 0;
-    if (active == alt_rgi_active_get()) return;
+    int idle = len >= 2 && payload[1];
+    int was_idle = __atomic_exchange_n(&g_alt_route_idle, idle, __ATOMIC_ACQ_REL);
+    if (active == alt_rgi_active_get()) {
+        /* Cards may show from now on without an edge: place them for the current view. */
+        if (was_idle && !idle)
+            zone_post_ack_show_ui(alt_generation_for_session(NULL), alt_zone_mode_get(), 0);
+        return;
+    }
     alt_rgi_active_set(active);
     int rc = alt_show_ui_for_mode(0, alt_zone_mode_get(), "rgi-edge");
     LOG_WARN(LOG_MODULE, "alt: RGI presentation=%d -> cluster url %s rc=%d%s",

@@ -173,12 +173,17 @@ int altav_keyframe_permit(uint32_t gen, unsigned kind) {
     (void)kind;
     return 0;
 }
+static unsigned zoom_drops; /* main thread only */
 hook_result_t bus_send(uint16_t type, uint8_t flags, const uint8_t *payload, uint32_t len) {
     (void)flags;
     assert((type == CMD_ALT_ZONE_ACK || type == CMD_ALT_ZOOM_ACK) && len == 5);
     pthread_mutex_lock(&g_alt_cmd_lock);
     pthread_mutex_unlock(&g_alt_cmd_lock);
     const uint8_t *p = payload;
+    if (type == CMD_ALT_ZOOM_ACK && !p[0]) { /* the map dropped its zoom */
+        ++zoom_drops;
+        return 0;
+    }
     if (type == CMD_ALT_ZOOM_ACK) {
         /* One report per submitted step, in the direction the phone was sent. */
         assert(p[0] == 1 || p[0] == 0xff);
@@ -705,6 +710,44 @@ int main(void) {
         switch_zone(ALT_ZONE_FULLSCREEN);
         assert(!strcmp(wait_show_ui(++shown), off_right));
         assert(!strcmp(wait_show_ui(++shown), off_center));
+
+        /* A View change that empties the picture is reported, one that keeps it is not. */
+        for (unsigned drop = 0; drop < 2; ++drop) {
+            const struct timespec frame = {0, 33000000};
+            zoom_watch_begin(&g_alt_zoom_watch);
+            for (unsigned i = 0; i < 64; ++i)
+                alt_zoom_watch_frame(25000);
+            switch_zone(ALT_ZONE_SPORTSCREEN);
+            for (unsigned i = 0; i < 50; ++i) {
+                alt_zoom_watch_frame(drop ? 5000 : 22000);
+                nanosleep(&frame, NULL);
+            }
+            assert(zoom_drops == drop);
+            switch_zone(ALT_ZONE_FULLSCREEN);
+            assert(!strcmp(wait_show_ui(++shown), off_right));
+            assert(!strcmp(wait_show_ui(++shown), off_center));
+        }
+
+        /* No route: no card to place, so a View change must not show the scene again. The
+         * route start then sends the URL of the view that is up. */
+        {
+            uint8_t idle[2] = {0, 1}, guiding[2] = {1, 0}, unknown[2] = {0, 0};
+            rgi_on_cmd(0, 0, idle, 2, NULL);
+            switch_zone(ALT_ZONE_SPORTSCREEN);
+            switch_zone(ALT_ZONE_FULLSCREEN);
+            switch_zone(ALT_ZONE_SPORTSCREEN);
+            expect_show_ui_total(shown, NULL);
+            rgi_on_cmd(0, 0, guiding, 2, NULL);
+            assert(!strcmp(wait_show_ui(++shown), map_center));
+            rgi_on_cmd(0, 0, idle, 2, NULL); /* the route ends: Maps' cards again */
+            assert(!strcmp(wait_show_ui(++shown), off_center));
+            /* Cards may show without an edge (RGI switched off): the view decides again. */
+            switch_zone(ALT_ZONE_FULLSCREEN);
+            expect_show_ui_total(shown, NULL);
+            rgi_on_cmd(0, 0, unknown, 2, NULL);
+            assert(!strcmp(wait_show_ui(++shown), off_right));
+            assert(!strcmp(wait_show_ui(++shown), off_center));
+        }
 
         /* map only (cards hidden during guidance): one URL for every zone and layout */
         alt_rgi_active_set(1);

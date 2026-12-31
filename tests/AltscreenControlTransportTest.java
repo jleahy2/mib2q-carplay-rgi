@@ -178,6 +178,15 @@ public final class AltscreenControlTransportTest {
             zoom.stop();
             check(late==(acks[i][2]==1),"view-area ack "+i+" reset="+late);
         }
+        // The hook's report of a dropped zoom restarts it too; an ordinary step report does not.
+        Field phase=field(ClusterZoomMemory.class,"phase");
+        for(int step=0;step<=1;step++) {
+            zoom.start(ClusterZoomMemory.CERTAIN+4);phase.setInt(zoom,0);
+            module.onFrame(com.luka.carplay.bus.CarplayBus.CMD_ALT_ZOOM_ACK,0,new byte[]{(byte)step,0,0,0,0},5);
+            boolean restarted=phase.getInt(zoom)!=0;
+            zoom.stop();
+            check(restarted==(step==0),"zoom report "+step+" restarted="+restarted);
+        }
         System.out.println("AltscreenControlTransportTest: real lifecycle, same-peer stale ON/LOADER/OFF, atomic stop, request wire, late peer and replacement PASS");
     }
 }

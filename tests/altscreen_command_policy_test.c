@@ -1,7 +1,53 @@
 #include "../hook/altscreen/command_policy.h"
+#include "../hook/altscreen/zoom_watch.h"
 #include <assert.h>
 #include <stdio.h>
+/* 30 fps for ms; returns the last verdict other than NONE. */
+static int watch_run(zoom_watch_t *w, uint64_t *now, unsigned ms, uint32_t size) {
+    int seen = ZOOM_WATCH_NONE;
+    for (unsigned t = 0; t < ms; t += 33) {
+        int v = zoom_watch_frame(w, *now, size);
+        if (v != ZOOM_WATCH_NONE) {
+            assert(seen == ZOOM_WATCH_NONE); /* one verdict per change */
+            seen = v;
+        }
+        *now += 33000;
+    }
+    return seen;
+}
+static void test_zoom_watch(void) {
+    /* Averages from a car: before and after each View press, and a zoom that stayed. */
+    static const struct { uint32_t before, after; int verdict; } car[] = {
+        {24800, 6100, ZOOM_WATCH_RESET}, {12600, 3100, ZOOM_WATCH_RESET},
+        {39800, 5600, ZOOM_WATCH_RESET}, {34400, 8400, ZOOM_WATCH_RESET},
+        {24800, 24800, ZOOM_WATCH_KEPT}, {24800, 15000, ZOOM_WATCH_KEPT},
+        {24800, 60000, ZOOM_WATCH_KEPT}};
+    uint64_t now = 0;
+    for (unsigned i = 0; i < sizeof(car) / sizeof(car[0]); ++i) {
+        zoom_watch_t w = {0};
+        zoom_watch_begin(&w);
+        assert(watch_run(&w, &now, 5000, car[i].before) == ZOOM_WATCH_NONE);
+        zoom_watch_arm(&w);
+        /* The change itself draws a lot. */
+        assert(watch_run(&w, &now, 600, 80000) == ZOOM_WATCH_NONE);
+        assert(watch_run(&w, &now, 5000, car[i].after) == car[i].verdict);
+    }
+    /* Twice in a row: the picture before the first change is what counts. */
+    zoom_watch_t w = {0};
+    watch_run(&w, &now, 5000, 25000);
+    zoom_watch_arm(&w);
+    assert(watch_run(&w, &now, 1000, 5000) == ZOOM_WATCH_NONE);
+    zoom_watch_arm(&w);
+    assert(watch_run(&w, &now, 3000, 5000) == ZOOM_WATCH_RESET);
+    /* No frames, no verdict; a new stream forgets the old one. */
+    zoom_watch_arm(&w);
+    now += 5000000;
+    assert(watch_run(&w, &now, 33, 1) == ZOOM_WATCH_NONE);
+    zoom_watch_begin(&w);
+    assert(watch_run(&w, &now, 3000, 1) == ZOOM_WATCH_NONE);
+}
 int main(void) {
+    test_zoom_watch();
     alt_command_policy_t q;
     alt_command_item_t retired[ALT_COMMAND_CAPACITY], replaced, item = {0};
     int has;

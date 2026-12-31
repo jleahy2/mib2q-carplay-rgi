@@ -180,7 +180,7 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
     private static int desiredViewAreaMode = VIEWAREA_FULLSCREEN;
     /* The stock model has reported the View-button state since the MMI started. */
     private static boolean viewAreaReported;
-    /* Last mode the hook answered for; another one makes Maps start its scene over. */
+    /* Last mode the hook answered for; another one can cost Maps its zoom. */
     private static int phoneViewAreaMode;
     /* Stock MIB2High's actual visual skin, not DSICarKombi's display-preset
      * semantic.  DisplayManagerEvo treats LastmodeStorage skin 1 as Sport and
@@ -339,7 +339,8 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
             sendViewAreaMode("hook-hello");
             synchronized (LOCK) { sendRgiStateLocked(); }
         } else if (type == CarplayBus.CMD_ALT_ZOOM_ACK && payload != null && len >= 5) {
-            zoomMemory.onStepSent(payload[0],
+            if (payload[0] == 0) zoomMemory.onMapReset();
+            else zoomMemory.onStepSent(payload[0],
                 (payload[1] | payload[2] | payload[3] | payload[4]) == 0);
         } else if (type == CarplayBus.CMD_ALT_ZONE_ACK && payload != null && len >= 5) {
             int mode = payload[0] & 0xff;
@@ -354,7 +355,7 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
                 changed = phoneViewAreaMode != mode;
                 phoneViewAreaMode = mode;
             }
-            if (changed && status == 0) zoomMemory.onMapReset();
+            if (changed && status == 0) zoomMemory.onViewChange();
         }
     }
 
@@ -394,11 +395,13 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
      *  at module-start and on the hook's hello, like the view-area mode, because a
      *  respawned hook starts at "off" and a session may end without stop(). */
     private static boolean sendRgiStateLocked() {
-        boolean rgi = com.luka.carplay.connectivity.CarPlaySettingsUi.isAltScreenEnabled()
+        boolean on = com.luka.carplay.connectivity.CarPlaySettingsUi.isAltScreenEnabled()
             && com.luka.carplay.connectivity.CarPlaySettingsUi.isRgiEnabled()
-            && (connected || videoAvailable) && (navActive || farHold);
+            && (connected || videoAvailable);
+        boolean rgi = on && (navActive || farHold);
+        /* With RGI off in the settings a route is not known here: Maps may show cards. */
         return CarplayBus.getInstance().sendBinary(CarplayBus.CMD_ALT_RGI,
-            new byte[] { (byte) (rgi ? 1 : 0) });
+            new byte[] { (byte) (rgi ? 1 : 0), (byte) (on && !rgi ? 1 : 0) });
     }
 
     /** Called under LOCK before publishing a new plane-99 target. No socket IO. */

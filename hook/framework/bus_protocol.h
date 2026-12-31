@@ -132,10 +132,13 @@
                                         /* pacing queue                        */
                                         /* binary [i8 +1=out/-1=in][i32 LE     */
                                         /* send status, 0 = handed to SDK]     */
+                                        /* i8 0: a view change dropped the     */
+                                        /* phone's zoom                        */
 /* 0x0114..0x0115 remain reserved. */
 #define CMD_ALT_RGI             0x0116  /* binary [u8 0=off 1=on] — Java's     */
                                         /* confirmed RGI presentation; hook    */
                                         /* picks the Maps cluster URL (showUI) */
+                                        /* optional [u8 1=no route, no cards]  */
 #define CMD_TEL                 0x0117  /* binary [u8 action][u8 on]: 1 = mute */
                                         /* (0x4160), 2 = hold (0x415F)         */
 #define CMD_VEHICLE             0x0118  /* binary, Java->hook, little-endian:  */

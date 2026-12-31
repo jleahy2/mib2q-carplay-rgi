@@ -118,6 +118,29 @@ public final class ClusterZoomMemoryTest {
             run(m, 30000);
             check(phone == 4 && saves == 0, "reset after " + at + " ms ended at " + phone);
         }
+        /* A view change alone moves nothing once the map has settled ... */
+        m = session(4, 3);
+        m.onMapStream();
+        run(m, 30000);
+        m.onViewChange();
+        run(m, 5000);
+        check(out + in == 0 && phone == 4, "view change moved a settled map");
+        /* ... but starts a running restore over; the hook's report then adds nothing. */
+        for (int at = 250; at <= 5000; at += 250) {
+            m = session(4, 3);
+            m.onMapStream();
+            run(m, at);
+            m.onViewChange();
+            phone = 0;
+            run(m, 1300);
+            m.onMapReset();
+            run(m, 30000);
+            check(phone == 4, "view change after " + at + " ms ended at " + phone);
+            check(out + in <= 10, "restarted again after " + at + " ms");
+        }
+        m = session(4, 3);
+        m.onMapStream();
+        run(m, 30000);
         /* The driver's newer zoom is the one that comes back, and stays the stored one. */
         roll(m, 2);
         m.onMapReset();

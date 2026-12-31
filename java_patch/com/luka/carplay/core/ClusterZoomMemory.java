@@ -107,9 +107,20 @@ public class ClusterZoomMemory {
         wake();
     }
 
-    /** Maps started its scene over (another view area) and dropped the zoom, even in the middle
-     *  of a restore: in a car the map was then all the way in while level still said 4. */
+    /** The map gets another view area. That can cost it its zoom; the hook then reports so.
+     *  During a restore the picture changes anyway and tells nothing: start over at once. In a
+     *  car the map was otherwise all the way in while level still said 4. */
+    synchronized void onViewChange() {
+        if (phase != IDLE) restart(RESET_SETTLE_MS);
+    }
+
+    /** The hook saw the map drop its zoom, more than a second after the view change. */
     synchronized void onMapReset() {
+        if (phase != SETTLE && phase != HOME) restart(0);
+    }
+
+    /* Caller holds the monitor. */
+    private void restart(long settleMs) {
         if (!active || (phase == SETTLE && homed == 0 && stepAtMs == 0)) return;
         int to = phase == IDLE && known && (driver || target != UNSET) ? level : target;
         if (to == UNSET) return;
@@ -120,7 +131,7 @@ public class ClusterZoomMemory {
         homed = 0;
         budget = 0;
         driver = false;
-        stepAtMs = now() + RESET_SETTLE_MS;
+        stepAtMs = now() + settleMs;
         Log.w(TAG, "map was reset, restoring to " + target + " steps out");
         wake();
     }

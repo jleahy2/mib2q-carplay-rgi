@@ -63,6 +63,19 @@ static void alt_zoom_log(int direction, int status) {
     last_frames = frames;
     last_bytes = bytes;
 }
+/* Direction 0 in the zoom report: Maps dropped the zoom, no step was sent. */
+static void alt_zoom_watch_frame(uint32_t size) {
+    int verdict = zoom_watch_frame(&g_alt_zoom_watch, alt_timing_now_us(), size);
+    if (verdict == ZOOM_WATCH_NONE)
+        return;
+    LOG_INFO(LOG_MODULE, "map zoom %s by the view change: %lu -> %lu bytes per frame",
+             verdict == ZOOM_WATCH_RESET ? "dropped" : "kept",
+             (unsigned long)g_alt_zoom_watch.before, (unsigned long)g_alt_zoom_watch.after);
+    if (verdict == ZOOM_WATCH_RESET) {
+        static const uint8_t reset[5] = {0, 0, 0, 0, 0};
+        bus_send(CMD_ALT_ZOOM_ACK, 0, reset, sizeof(reset));
+    }
+}
 static int alt_dispatch_zoom(const alt_zoom_dispatch_t *dispatch) {
     void *params = alt_params_new(1), *cmd = NULL, *key = NULL, *session = NULL;
     int valid, rc = kNoMemoryErr;
