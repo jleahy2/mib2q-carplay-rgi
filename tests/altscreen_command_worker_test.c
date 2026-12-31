@@ -26,8 +26,7 @@ static struct {
     int value, session;
     uint64_t time;
 } sent[512];
-static unsigned sent_count, ack_count, zoom_reports;
-static int zoom_level;
+static unsigned sent_count, ack_count;
 static struct {
     int mode, status;
 } acks[512];
@@ -173,28 +172,12 @@ int altav_keyframe_permit(uint32_t gen, unsigned kind) {
     (void)kind;
     return 0;
 }
-static unsigned zoom_drops; /* main thread only */
 hook_result_t bus_send(uint16_t type, uint8_t flags, const uint8_t *payload, uint32_t len) {
     (void)flags;
-    assert((type == CMD_ALT_ZONE_ACK || type == CMD_ALT_ZOOM_ACK) && len == 5);
+    assert(type == CMD_ALT_ZONE_ACK && len == 5);
     pthread_mutex_lock(&g_alt_cmd_lock);
     pthread_mutex_unlock(&g_alt_cmd_lock);
     const uint8_t *p = payload;
-    if (type == CMD_ALT_ZOOM_ACK && !p[0]) { /* the map dropped its zoom */
-        ++zoom_drops;
-        return 0;
-    }
-    if (type == CMD_ALT_ZOOM_ACK) {
-        /* One report per submitted step, in the direction the phone was sent. */
-        assert(p[0] == 1 || p[0] == 0xff);
-        assert(!(p[1] | p[2] | p[3] | p[4]));
-        pthread_mutex_lock(&test_lock);
-        ++zoom_reports;
-        zoom_level += (int8_t)p[0];
-        pthread_cond_broadcast(&test_cond);
-        pthread_mutex_unlock(&test_lock);
-        return 0;
-    }
     int status = (int)((uint32_t)p[1] | ((uint32_t)p[2] << 8) | ((uint32_t)p[3] << 16) |
                        ((uint32_t)p[4] << 24));
     pthread_mutex_lock(&test_lock);
@@ -516,9 +499,9 @@ int main(void) {
     assert(alt_dispatch_zoom(&fault_dispatch) == -6728);
     assert(!sent_count && live_objects == 2);
     fail_number = NULL;
-    assert(alt_command_env_ms("ALTSCREEN_ZOOM_INTERVAL_MS", 600, 20, 1000) == 600000);
+    assert(alt_command_env_ms("ALTSCREEN_ZOOM_INTERVAL_MS", 50, 20, 100) == 50000);
     setenv("ALTSCREEN_ZOOM_INTERVAL_MS", "invalid", 1);
-    assert(alt_command_env_ms("ALTSCREEN_ZOOM_INTERVAL_MS", 600, 20, 1000) == 600000);
+    assert(alt_command_env_ms("ALTSCREEN_ZOOM_INTERVAL_MS", 50, 20, 100) == 50000);
     unsetenv("ALTSCREEN_ZOOM_INTERVAL_MS");
     block_worker();
     state_construction_faults();
@@ -554,7 +537,7 @@ int main(void) {
         }
         if (!strcmp(sent[i].type, "changeMapZoomLevel")) {
             if (previous)
-                assert(sent[i].time - previous >= 599000u);
+                assert(sent[i].time - previous >= 49000u);
             previous = sent[i].time;
         }
     }
@@ -568,20 +551,6 @@ int main(void) {
     for (unsigned i = sent_count; i-- > 0;)
         if (!strcmp(sent[i].type, "changeMapZoomLevel")) {
             assert(sent[i].value == 0);
-            break;
-        }
-    /* The invert switch is for the roller; a replayed step keeps its direction. */
-    before = count_zoom();
-    pthread_mutex_unlock(&test_lock);
-    uint8_t replayed[2] = {1, 1};
-    setenv("ALTSCREEN_ZOOM_INVERT", "1", 1);
-    zoom_on_cmd(0, 0, replayed, 2, NULL);
-    unsetenv("ALTSCREEN_ZOOM_INVERT");
-    wait_zooms(before + 1);
-    pthread_mutex_lock(&test_lock);
-    for (unsigned i = sent_count; i-- > 0;)
-        if (!strcmp(sent[i].type, "changeMapZoomLevel")) {
-            assert(sent[i].value == 1);
             break;
         }
     pthread_mutex_unlock(&test_lock);
@@ -710,44 +679,6 @@ int main(void) {
         switch_zone(ALT_ZONE_FULLSCREEN);
         assert(!strcmp(wait_show_ui(++shown), off_right));
         assert(!strcmp(wait_show_ui(++shown), off_center));
-
-        /* A View change that empties the picture is reported, one that keeps it is not. */
-        for (unsigned drop = 0; drop < 2; ++drop) {
-            const struct timespec frame = {0, 33000000};
-            zoom_watch_begin(&g_alt_zoom_watch);
-            for (unsigned i = 0; i < 64; ++i)
-                alt_zoom_watch_frame(25000);
-            switch_zone(ALT_ZONE_SPORTSCREEN);
-            for (unsigned i = 0; i < 50; ++i) {
-                alt_zoom_watch_frame(drop ? 5000 : 22000);
-                nanosleep(&frame, NULL);
-            }
-            assert(zoom_drops == drop);
-            switch_zone(ALT_ZONE_FULLSCREEN);
-            assert(!strcmp(wait_show_ui(++shown), off_right));
-            assert(!strcmp(wait_show_ui(++shown), off_center));
-        }
-
-        /* No route: no card to place, so a View change must not show the scene again. The
-         * route start then sends the URL of the view that is up. */
-        {
-            uint8_t idle[2] = {0, 1}, guiding[2] = {1, 0}, unknown[2] = {0, 0};
-            rgi_on_cmd(0, 0, idle, 2, NULL);
-            switch_zone(ALT_ZONE_SPORTSCREEN);
-            switch_zone(ALT_ZONE_FULLSCREEN);
-            switch_zone(ALT_ZONE_SPORTSCREEN);
-            expect_show_ui_total(shown, NULL);
-            rgi_on_cmd(0, 0, guiding, 2, NULL);
-            assert(!strcmp(wait_show_ui(++shown), map_center));
-            rgi_on_cmd(0, 0, idle, 2, NULL); /* the route ends: Maps' cards again */
-            assert(!strcmp(wait_show_ui(++shown), off_center));
-            /* Cards may show without an edge (RGI switched off): the view decides again. */
-            switch_zone(ALT_ZONE_FULLSCREEN);
-            expect_show_ui_total(shown, NULL);
-            rgi_on_cmd(0, 0, unknown, 2, NULL);
-            assert(!strcmp(wait_show_ui(++shown), off_right));
-            assert(!strcmp(wait_show_ui(++shown), off_center));
-        }
 
         /* map only (cards hidden during guidance): one URL for every zone and layout */
         alt_rgi_active_set(1);
@@ -908,11 +839,6 @@ int main(void) {
     pthread_mutex_lock(&test_lock);
     for (unsigned i = boundary; i < sent_count; ++i)
         assert(sent[i].session == 2);
-    int level = 0;
-    for (unsigned i = 0; i < sent_count; ++i)
-        if (!strcmp(sent[i].type, "changeMapZoomLevel"))
-            level += sent[i].value ? 1 : -1;
-    assert(zoom_reports == count_zoom() && zoom_level == level);
     pthread_mutex_unlock(&test_lock);
     publish_owner(NULL, 0);
     release_object(one);

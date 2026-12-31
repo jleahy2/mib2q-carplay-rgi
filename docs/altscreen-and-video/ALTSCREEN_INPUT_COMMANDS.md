@@ -61,9 +61,9 @@ a newer queue owner.[^policy]
 |---|---|
 | First step | Immediately eligible, subject to already selected and higher-priority work |
 | Same direction | Combine pending intent up to 8 steps; excess input is intentionally bounded |
-| Reversal | Clear the old unsent direction; the new direction keeps the pacing distance to the last step |
-| Pacing | Default 600 ms, because Maps does not carry out in full a step that comes while the last one still animates (in a car, 18 steps in at 120 ms moved the map about 4 levels, and one step draws for at least 600 ms); after an attempted SDK submission returns, set the next deadline from that return time |
-| Pending age | Default 1500 ms since the latest accepted input |
+| Reversal | Clear the old unsent direction and make new-direction intent immediately eligible |
+| Pacing | Default 50 ms; after an attempted SDK submission returns, set the next deadline from that return time |
+| Pending age | Default 250 ms since the latest accepted input |
 | Selected age | Save that latest input timestamp into `alt_zoom_dispatch_t.input_us` at selection; later input cannot change it |
 | TTL boundary | Exactly TTL remains eligible; greater than TTL fails the commit check |
 | Clock validity | Missing clock rejects new input; commit requires valid nonnegative pending and selected ages |
@@ -104,8 +104,8 @@ sequenceDiagram
 
 | Variable | Default | Accepted values | Read point |
 |---|---|---|---|
-| `ALTSCREEN_ZOOM_INTERVAL_MS` | `600` | Integer 20–1000 ms | Once, when the command worker starts |
-| `ALTSCREEN_ZOOM_TAIL_MS` | `1500` | Integer 100–3000 ms | Once, when the command worker starts |
+| `ALTSCREEN_ZOOM_INTERVAL_MS` | `50` | Integer 20–100 ms | Once, when the command worker starts |
+| `ALTSCREEN_ZOOM_TAIL_MS` | `250` | Integer 100–1000 ms | Once, when the command worker starts |
 | `ALTSCREEN_ZOOM_INVERT` | Off | Unset/empty, `0`, `false`, `no`, `off` disable; other values enable | Each zoom input |
 
 Invalid interval/tail values use defaults. These are hook-process runtime
@@ -113,34 +113,6 @@ variables, not renderer settings or build-time switches. The existing bus
 command remains `CMD_ALT_ZOOM = 0x0110`, with a signed step in byte 0; the legacy
 second byte is ignored. Zero input produces no action. Changing interval/tail
 after the worker starts does not reconfigure that running worker.[^integration]
-
-## 💾 Remembered zoom
-
-The phone offers no zoom value to read or set, only one level in or out. After each
-submitted step the worker sends `CMD_ALT_ZOOM_ACK = 0x0113` (`[i8 +1 out / -1 in][i32 LE
-send status]`). `ClusterZoomMemory` counts those as steps out from all the way in and stores
-the count (namespace 1009, key 1053). The level a connection starts at is not assumed: once
-per connection, 300 ms after the renderer reports `LOADER_READY`, it sends steps in (the
-stored count or 4, whichever is more, plus 2), then the stored steps out, all 620 ms apart,
-repeating at most 3 unreported steps. The waiting animation hides
-about the first 3 s; the rest is visible. Roller input on the way out ends the restore; earlier clicks change nothing. Nothing
-is sent until the roller has been used once; that first count assumes the phone starts 3 steps
-out. Such a count, or one from an older version, is not certain: the next restore goes in all
-18 steps, visibly, and stores the count plus 32 to mark it as certain. The hook logs what the
-phone drew after each step (`cluster zoom sent`).
-
-A View press used to send `updateViewArea` and, because the URL differs in `maneuverLayout`,
-`showUI`. In a car Maps was then all the way in or nearly so, after four of four presses while
-driving. Which of the two commands drops the zoom is not known. While no route runs (byte 1 of
-`CMD_ALT_RGI`) there is no card to place, so `showUI` is left out; the next route start sends the
-URL for the view that is up. The restore runs again only if the video shows that the zoom is
-gone: the hook compares the average P-frame before the change with 0.7 to 1.3 s after it
-(`zoom_watch.h`, less than half counts as dropped, `map zoom kept/dropped by the view change` in
-the log) and reports it as `CMD_ALT_ZOOM_ACK` with direction 0. During a restore the picture
-changes anyway, so a View change then starts the restore over at once. To avoid that at every cold start, the last View state is stored (key 1054)
-and used until the stock model reports. Replayed steps carry byte 1 = 1, which exempts them from
-`ALTSCREEN_ZOOM_INVERT`. Not confirmed on a car: how many levels Maps has, how far
-out it starts, and whether it takes every step while its picture is still hidden.
 
 ## 📡 State replacement, ACKs and CF lifetime
 

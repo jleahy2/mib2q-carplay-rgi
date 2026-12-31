@@ -67,7 +67,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
     }
 
     private static final Object LOCK = new Object();
-    private static final ClusterZoomMemory zoomMemory = new ClusterZoomMemory();
     private IDisplayManager dm;                  /* current DisplayManager (guarded by LOCK); stable across sessions */
     private Thread worker;                        /* the ONE persistent switch worker (guarded by LOCK) */
     private static volatile Thread contextWriterThread;
@@ -102,7 +101,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
         if (!isClusterMapActive()) return false;
 
         if (steps != 0) {
-            zoomMemory.onDriverInput();
             if (steps > 127) steps = 127;
             else if (steps < -127) steps = -127;
             byte[] payload = new byte[]{ (byte) steps };
@@ -178,10 +176,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
     /* Desired Audi View-button state. The C hook also caches this before the
      * RTSP altScreen session exists and applies it on the first decoded IDR. */
     private static int desiredViewAreaMode = VIEWAREA_FULLSCREEN;
-    /* The stock model has reported the View-button state since the MMI started. */
-    private static boolean viewAreaReported;
-    /* Last mode the hook answered for; another one can cost Maps its zoom. */
-    private static int phoneViewAreaMode;
     /* Stock MIB2High's actual visual skin, not DSICarKombi's display-preset
      * semantic.  DisplayManagerEvo treats LastmodeStorage skin 1 as Sport and
      * all normal skin-0 operation as Classic.  Unknown falls back to Sport
@@ -253,14 +247,10 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
         /* Renderer starts before RTSP 111 and needs the mode independently of
          * the hook so its loader uses the correct physical safe area. */
         AltscreenControlServer.setViewAreaMode(mode);
-        boolean changed;
         synchronized (LOCK) {
-            viewAreaReported = true;
-            changed = desiredViewAreaMode != mode;
+            if (desiredViewAreaMode == mode) return;
             desiredViewAreaMode = mode;
         }
-        com.luka.carplay.connectivity.CarPlaySettingsUi.storeClusterView(mode);
-        if (!changed) return;
         sendViewAreaMode("NAV_VIEW_SIZE_CHOICE");
         /* KDK geometry/visibility follow incoming VC Fct54/Fct44. The requested
          * phone View mode must not move or reveal the KDK plane early. */
@@ -269,20 +259,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
             try { listener.onViewAreaModeChanged(mode); }
             catch (Throwable t) { Log.w(TAG, "viewArea listener failed: " + t); }
         }
-    }
-
-    /** At a cold start CarPlay can be up seconds before the stock model reports its view. The
-     *  phone would get fullscreen first, and the correction resets the map's zoom. Start with
-     *  the view of the last drive instead; the stock report still wins. */
-    private static void seedViewAreaMode() {
-        int mode = com.luka.carplay.connectivity.CarPlaySettingsUi.readClusterView();
-        synchronized (LOCK) {
-            if (viewAreaReported || desiredViewAreaMode == mode) return;
-            desiredViewAreaMode = mode;
-        }
-        AltscreenControlServer.setViewAreaMode(mode);
-        Log.i(TAG, "viewArea from the last drive: "
-            + (mode == VIEWAREA_SMALLSCREEN ? "smallscreen" : "fullscreen"));
     }
 
     /** Refresh from the same stock value DisplayManagerEvo uses to choose its
@@ -338,10 +314,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
             com.luka.carplay.connectivity.CarPlaySettingsUi.sendAltConfigToHook();
             sendViewAreaMode("hook-hello");
             synchronized (LOCK) { sendRgiStateLocked(); }
-        } else if (type == CarplayBus.CMD_ALT_ZOOM_ACK && payload != null && len >= 5) {
-            if (payload[0] == 0) zoomMemory.onMapReset();
-            else zoomMemory.onStepSent(payload[0],
-                (payload[1] | payload[2] | payload[3] | payload[4]) == 0);
         } else if (type == CarplayBus.CMD_ALT_ZONE_ACK && payload != null && len >= 5) {
             int mode = payload[0] & 0xff;
             int status = (payload[1] & 0xff)
@@ -350,12 +322,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
                        | ((payload[4] & 0xff) << 24);
             Log.i(TAG, "viewArea ack mode=" + viewAreaName(mode)
                 + " status=" + status + ApStatus.suffix(status));
-            boolean changed;
-            synchronized (LOCK) {
-                changed = phoneViewAreaMode != mode;
-                phoneViewAreaMode = mode;
-            }
-            if (changed && status == 0) zoomMemory.onViewChange();
         }
     }
 
@@ -395,13 +361,11 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
      *  at module-start and on the hook's hello, like the view-area mode, because a
      *  respawned hook starts at "off" and a session may end without stop(). */
     private static boolean sendRgiStateLocked() {
-        boolean on = com.luka.carplay.connectivity.CarPlaySettingsUi.isAltScreenEnabled()
+        boolean rgi = com.luka.carplay.connectivity.CarPlaySettingsUi.isAltScreenEnabled()
             && com.luka.carplay.connectivity.CarPlaySettingsUi.isRgiEnabled()
-            && (connected || videoAvailable);
-        boolean rgi = on && (navActive || farHold);
-        /* With RGI off in the settings a route is not known here: Maps may show cards. */
+            && (connected || videoAvailable) && (navActive || farHold);
         return CarplayBus.getInstance().sendBinary(CarplayBus.CMD_ALT_RGI,
-            new byte[] { (byte) (rgi ? 1 : 0), (byte) (on && !rgi ? 1 : 0) });
+            new byte[] { (byte) (rgi ? 1 : 0) });
     }
 
     /** Called under LOCK before publishing a new plane-99 target. No socket IO. */
@@ -421,8 +385,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
             videoAvailable = platformSupported && video;
             LOCK.notifyAll();
         }
-        /* ready without video: the waiting animation covers the running stream. */
-        if (ready) zoomMemory.onMapStream();
         republish();
     }
 
@@ -548,11 +510,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
         CarplayBus bus = CarplayBus.getInstance();
         bus.on(CarplayBus.EVT_HELLO, this);
         bus.on(CarplayBus.CMD_ALT_ZONE_ACK, this);
-        bus.on(CarplayBus.CMD_ALT_ZOOM_ACK, this);
-        /* Before the renderer is asked for its state: its video event starts the replay. */
-        zoomMemory.start(com.luka.carplay.connectivity.CarPlaySettingsUi.readClusterZoom());
-        seedViewAreaMode();
-        synchronized (LOCK) { phoneViewAreaMode = effectiveViewAreaModeLocked(); }
         sendViewAreaMode("module-start");
 
         boolean startOwnClusterMap;
@@ -595,7 +552,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
     public void stop() {
         if (!enabled) return;
         enabled = false;
-        zoomMemory.stop();
         /* Disconnect: publish stock (74); the single persistent worker restores it.  We deliberately
          * do NOT kill the worker or null dm — the worker being the sole always-live DM writer is what
          * makes stale-worker races impossible (no per-session worker to outlive its session). */
@@ -635,7 +591,6 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
         grace.start();
         CarplayBus.getInstance().off(CarplayBus.EVT_HELLO);
         CarplayBus.getInstance().off(CarplayBus.CMD_ALT_ZONE_ACK);
-        CarplayBus.getInstance().off(CarplayBus.CMD_ALT_ZOOM_ACK);
     }
 
     /* ============================================================

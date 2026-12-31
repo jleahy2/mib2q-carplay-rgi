@@ -22,7 +22,7 @@ static void *delayed_session_retain(void *p) {
             g_alt_cmd_shutdown = 1;
             pthread_mutex_unlock(&g_alt_cmd_lock);
         } else {
-            struct timespec pause = {.tv_sec = 1, .tv_nsec = 600000000};
+            struct timespec pause = {.tv_sec = 0, .tv_nsec = 350000000};
             nanosleep(&pause, NULL);
         }
     }
@@ -68,7 +68,7 @@ int main(void) {
     uint64_t input_time = alt_timing_now_us();
     assert(!alt_command_zoom(3, 1));
     struct timespec until;
-    alt_deadline_after_ms(&until, 4000);
+    alt_deadline_after_ms(&until, 1500);
     pthread_mutex_lock(&test_lock);
     while (!target_released)
         assert(pthread_cond_timedwait(&test_cond, &test_lock, &until) != ETIMEDOUT);

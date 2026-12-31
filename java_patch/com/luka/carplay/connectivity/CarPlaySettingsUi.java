@@ -124,8 +124,6 @@ public final class CarPlaySettingsUi {
     /* 1050 reserved (formerly KEY_TOUCHPAD_TYPE; touchpad geometry is auto-detected via KbdService). */
     private static final int KEY_START_SCREEN          = 1051;
     private static final int KEY_AUTO_PLAY             = 1052;
-    private static final int KEY_CLUSTER_ZOOM          = 1053;   /* no menu row: core/ClusterZoomMemory */
-    private static final int KEY_CLUSTER_VIEW          = 1054;   /* no menu row: core/AltScreenModule */
 
     /* Return-to-Sound navigation when CarPlay settings was opened from Sound (HMIToneEvoHigh). */
     private static final int EVENT_HK_RETURN = 1741; // SMEventSystem.HK_RETURN (verified US MU1316 + CN MU1003)
@@ -1010,8 +1008,6 @@ public final class CarPlaySettingsUi {
                 FlushValuesDict.register(NAMESPACE, KEY_USB_CARPLAY);
                 FlushValuesDict.register(NAMESPACE, KEY_START_SCREEN);
                 FlushValuesDict.register(NAMESPACE, KEY_AUTO_PLAY);
-                FlushValuesDict.register(NAMESPACE, KEY_CLUSTER_ZOOM);
-                FlushValuesDict.register(NAMESPACE, KEY_CLUSTER_VIEW);
                 FlushValuesDict.register(NAMESPACE, KEY_CONSOLE_KEYS);
                 FlushValuesDict.register(NAMESPACE, KEY_TOUCHPAD_MODE);
                 FlushValuesDict.register(NAMESPACE, KEY_WIFI_INTERNET);
@@ -1266,26 +1262,6 @@ public final class CarPlaySettingsUi {
         currentStartScreen = v;
         storeKey(KEY_START_SCREEN, v);
         Log.i(TAG, "selected start_screen " + v);
-    }
-
-    /** Cluster map zoom of the last drive, in steps out from all the way in; -1: never set. */
-    public static int readClusterZoom() {
-        return readBounded(KEY_CLUSTER_ZOOM, com.luka.carplay.core.ClusterZoomMemory.UNSET, 0,
-            com.luka.carplay.core.ClusterZoomMemory.CERTAIN
-                + com.luka.carplay.core.ClusterZoomMemory.MAX_LEVEL);
-    }
-
-    public static void storeClusterZoom(int level) {
-        storeKey(KEY_CLUSTER_ZOOM, level);
-    }
-
-    /** View-button state of the instrument cluster on the last drive: 0 full, 1 small. */
-    public static int readClusterView() {
-        return readBounded(KEY_CLUSTER_VIEW, 0, 0, 1);
-    }
-
-    public static void storeClusterView(int mode) {
-        if (readClusterView() != mode) storeKey(KEY_CLUSTER_VIEW, mode);
     }
 
     /** The user toggled "Auto-Play Music"; applies from the next connection. */

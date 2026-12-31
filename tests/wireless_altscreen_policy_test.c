@@ -1,15 +1,6 @@
 #define ENABLE_LOGGING 0
 #include "../hook/altscreen/altscreen_hook.c"
 #include <assert.h>
-
-/* The command worker reports sent zoom steps; there is no Java peer here. */
-hook_result_t bus_send(uint16_t type, uint8_t flags, const uint8_t *payload, uint32_t len) {
-    (void)type;
-    (void)flags;
-    (void)payload;
-    (void)len;
-    return HOOK_OK;
-}
 static int stock_display_calls, mutations;
 static void *no_display(void *s,int32_t *err) { (void)s;(void)err;++stock_display_calls;return NULL; }
 static void *test_string(void *a,const char *s,unsigned enc) { (void)a;(void)enc;return (void *)s; }

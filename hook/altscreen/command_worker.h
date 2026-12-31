@@ -36,46 +36,6 @@ static uint64_t alt_command_env_ms(const char *name, unsigned fallback, unsigned
         return (uint64_t)fallback * 1000u;
     return (uint64_t)parsed * 1000u;
 }
-/* Pacing, expiry and reversal drop steps, so only the worker knows how many the
- * phone was really sent. Java counts these to remember the zoom level. */
-static void alt_zoom_report(int direction, int status) {
-    uint8_t ack[5];
-    ack[0] = (uint8_t)(direction ? 1 : -1);
-    ack[1] = (uint8_t)(status);
-    ack[2] = (uint8_t)(status >> 8);
-    ack[3] = (uint8_t)(status >> 16);
-    ack[4] = (uint8_t)(status >> 24);
-    bus_send(CMD_ALT_ZOOM_ACK, 0, ack, sizeof(ack));
-}
-/* What the phone drew since the last step tells whether that step moved the map: a step at
- * the end of the range or a swallowed one leaves only the idle picture. */
-static void alt_zoom_log(int direction, int status) {
-    static uint64_t last_us;
-    static uint32_t last_frames, last_bytes;
-    uint64_t now = alt_timing_now_us();
-    uint32_t frames = __sync_fetch_and_add(&g_alt_video_frames, 0);
-    uint32_t bytes = __sync_fetch_and_add(&g_alt_video_bytes, 0);
-    LOG_INFO(LOG_MODULE, "cluster zoom sent %s rc=%d; since last: %lu ms, %lu frames, %lu bytes",
-             direction ? "out" : "in", status,
-             (unsigned long)(last_us && now >= last_us ? (now - last_us) / 1000u : 0u),
-             (unsigned long)(frames - last_frames), (unsigned long)(bytes - last_bytes));
-    last_us = now;
-    last_frames = frames;
-    last_bytes = bytes;
-}
-/* Direction 0 in the zoom report: Maps dropped the zoom, no step was sent. */
-static void alt_zoom_watch_frame(uint32_t size) {
-    int verdict = zoom_watch_frame(&g_alt_zoom_watch, alt_timing_now_us(), size);
-    if (verdict == ZOOM_WATCH_NONE)
-        return;
-    LOG_INFO(LOG_MODULE, "map zoom %s by the view change: %lu -> %lu bytes per frame",
-             verdict == ZOOM_WATCH_RESET ? "dropped" : "kept",
-             (unsigned long)g_alt_zoom_watch.before, (unsigned long)g_alt_zoom_watch.after);
-    if (verdict == ZOOM_WATCH_RESET) {
-        static const uint8_t reset[5] = {0, 0, 0, 0, 0};
-        bus_send(CMD_ALT_ZOOM_ACK, 0, reset, sizeof(reset));
-    }
-}
 static int alt_dispatch_zoom(const alt_zoom_dispatch_t *dispatch) {
     void *params = alt_params_new(1), *cmd = NULL, *key = NULL, *session = NULL;
     int valid, rc = kNoMemoryErr;
@@ -110,15 +70,12 @@ static int alt_dispatch_zoom(const alt_zoom_dispatch_t *dispatch) {
         rc = valid ? sess_sendcmd(session, cmd, (void *)alt_cmd_done, (void *)"changeMapZoomLevel")
                    : ALT_CMD_SUPERSEDED;
         /* Pace from the completed SDK submission, avoiding catch-up bursts
-         * after a slow send. A new owner keeps its immediate deadline. */
+         * after a slow send. A reversal/new owner keeps its immediate deadline. */
         pthread_mutex_lock(&g_alt_cmd_lock);
-        if (valid && g_alt_commands.generation == dispatch->gen)
+        if (valid && g_alt_commands.generation == dispatch->gen &&
+            g_alt_commands.zoom_revision == dispatch->revision)
             g_alt_commands.zoom_due_us = alt_timing_now_us() + g_alt_commands.zoom_interval_us;
         pthread_mutex_unlock(&g_alt_cmd_lock);
-        if (valid) {
-            alt_zoom_report(dispatch->direction, rc);
-            alt_zoom_log(dispatch->direction, rc);
-        }
     }
 done:
     if (session && cf_rel)
@@ -183,8 +140,8 @@ static int alt_command_start_locked(void) {
     rc = alt_condition_init(&g_alt_cmd_clock);
     if (rc)
         return kNoMemoryErr;
-    g_alt_commands.zoom_interval_us = alt_command_env_ms("ALTSCREEN_ZOOM_INTERVAL_MS", 600, 20, 1000);
-    g_alt_commands.zoom_tail_us = alt_command_env_ms("ALTSCREEN_ZOOM_TAIL_MS", 1500, 100, 3000);
+    g_alt_commands.zoom_interval_us = alt_command_env_ms("ALTSCREEN_ZOOM_INTERVAL_MS", 50, 20, 100);
+    g_alt_commands.zoom_tail_us = alt_command_env_ms("ALTSCREEN_ZOOM_TAIL_MS", 250, 100, 1000);
     g_alt_cmd_exited = 0;
     rc = pthread_create(&g_alt_cmd_thread, NULL, alt_command_worker_main, NULL);
     if (!rc)

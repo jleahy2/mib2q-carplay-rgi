@@ -56,7 +56,7 @@ Open **CarPlay settings → Connection** to enable wireless and USB independentl
   <img src="assets/gallery/maneuver_demo.gif" alt="Turn guidance changing as the car approaches a maneuver" width="42%" />
 </p>
 
-- **Keep the map in view.** Use Classic, Sport or the expanded map layout. Press **VIEW** to change the layout and turn the left steering-wheel roller to zoom; the zoom is restored on the next connection. The map also works without a route. Both USB and Wi-Fi request up to **30 fps**. A [wired test in the car](docs/altscreen-and-video/WIRED_PERFORMANCE_2026-10-21.md) averaged **29.64 fps**.
+- **Keep the map in view.** Use Classic, Sport or the expanded map layout. Press **VIEW** to change the layout and turn the left steering-wheel roller to zoom. The map also works without a route. Both USB and Wi-Fi request up to **30 fps**. A [wired test in the car](docs/altscreen-and-video/WIRED_PERFORMANCE_2026-10-21.md) averaged **29.64 fps**.
 - **See the next turn.** Follow 3D arrows, roundabout exits, lane guidance and a distance bar in the cluster and on the optional HUD. Long road names scroll. Press **OK** on the left roller to switch between road information and arrival time with time remaining.
 
 <p align="center">
