@@ -175,6 +175,7 @@ JAVA -cp "$TEST_DIR:$PROJECT_DIR/build/carplay_hook.jar" com.luka.carplay.rgd.Re
 JAVAC -encoding UTF-8 -cp "$PROJECT_DIR/build/carplay_hook.jar:$PROJECT_DIR/java_stock/US_MU1316_lsd.jar" \
     -d "$TEST_DIR" "$PROJECT_DIR/tests/ConsoleKeyCarPlayTest.java" \
     "$PROJECT_DIR/tests/StartupKeyFilterTest.java" \
+    "$PROJECT_DIR/tests/VolumeAfterMuteTest.java" \
     "$PROJECT_DIR/tests/MediaSourceCarPlayTest.java" \
     "$PROJECT_DIR/tests/SourceSelectionAudioTest.java" \
     "$PROJECT_DIR/tests/CarPlaySettingsSocketTest.java"
@@ -218,6 +219,8 @@ for variant in us eu cn cn1301 cn1404; do
     esac
     JAVA -Xverify:none -cp "$TEST_DIR:$PROJECT_DIR/build/$patch:$PROJECT_DIR/java_stock/$stock:$OSGI_CP" \
         com.luka.carplay.input.StartupKeyFilterTest
+    JAVA -Xverify:none -cp "$TEST_DIR:$PROJECT_DIR/build/$patch:$PROJECT_DIR/java_stock/$stock:$OSGI_CP" \
+        com.luka.carplay.tone.VolumeAfterMuteTest
     JAVA -Xverify:none -cp "$TEST_DIR:$PROJECT_DIR/build/$patch:$PROJECT_DIR/java_stock/$stock:$OSGI_CP" \
         com.luka.carplay.input.MediaSourceCarPlayTest
     JAVA -Xverify:none -cp "$TEST_DIR:$PROJECT_DIR/build/$patch:$PROJECT_DIR/java_stock/$stock:$OSGI_CP" \
