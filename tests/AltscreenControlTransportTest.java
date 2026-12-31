@@ -164,6 +164,20 @@ public final class AltscreenControlTransportTest {
             field(AltscreenControlServer.class,"run").setBoolean(null,false);ctl("LOCK").notifyAll();
         }
         writer.join(3000);check(!writer.isAlive(),"writer leaked");
+        // Only an accepted change of the view area restarts the zoom restore.
+        ClusterZoomMemory zoom=(ClusterZoomMemory)field(AltScreenModule.class,"zoomMemory").get(null);
+        field(AltScreenModule.class,"phoneViewAreaMode").setInt(null,0);
+        Field due=field(ClusterZoomMemory.class,"stepAtMs");
+        int[][] acks={{0,0,0},{1,-6735,0},{1,0,0},{0,0,1},{0,0,0},{1,0,1}};  // mode, status, reset
+        for(int i=0;i<acks.length;i++) {
+            zoom.start(ClusterZoomMemory.CERTAIN+4);zoom.onMapStream();
+            int st=acks[i][1];
+            module.onFrame(com.luka.carplay.bus.CarplayBus.CMD_ALT_ZONE_ACK,0,new byte[]{
+                (byte)acks[i][0],(byte)st,(byte)(st>>8),(byte)(st>>16),(byte)(st>>24)},5);
+            boolean late=due.getLong(zoom)-System.currentTimeMillis()>ClusterZoomMemory.SETTLE_MS;
+            zoom.stop();
+            check(late==(acks[i][2]==1),"view-area ack "+i+" reset="+late);
+        }
         System.out.println("AltscreenControlTransportTest: real lifecycle, same-peer stale ON/LOADER/OFF, atomic stop, request wire, late peer and replacement PASS");
     }
 }

@@ -6,8 +6,12 @@
 #define ALT_COMMAND_CAPACITY 32u
 #define ALT_COMMAND_RESERVED 8u
 #define ALT_ZOOM_PENDING_MAX 8
-#define ALT_ZOOM_INTERVAL_US UINT64_C(50000)
-#define ALT_ZOOM_TAIL_US UINT64_C(250000)
+/* Maps acknowledges a step that comes while the last one still animates, but does not
+ * carry it out in full: in a car, 18 steps in at 120 ms moved the map about 4 levels. After
+ * one step the phone draws at 30 fps for at least 600 ms, so that is the distance. The tail
+ * lets a quick turn of the roller queue about two steps behind that. */
+#define ALT_ZOOM_INTERVAL_US UINT64_C(600000)
+#define ALT_ZOOM_TAIL_US UINT64_C(1500000)
 enum {
     ALT_COMMAND_GENERIC = 0,
     ALT_COMMAND_IDR,
@@ -116,7 +120,7 @@ static inline int alt_zoom_offer(alt_command_policy_t *q, uint32_t gen, int step
     if (!same) {
         q->zoom_steps = 0;
         ++q->zoom_revision;
-        q->zoom_due_us = now;
+        /* The deadline stays: the step already sent may still animate. */
     }
     if (steps > ALT_ZOOM_PENDING_MAX)
         steps = ALT_ZOOM_PENDING_MAX;

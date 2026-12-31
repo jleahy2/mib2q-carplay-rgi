@@ -45,7 +45,7 @@ static void *gated_retain(void *p) {
         if (!guarded_once) {
             guarded_once = 1;
 #if defined(ALT_ZOOM_REFRESH_TEST)
-            struct timespec pause = {.tv_sec = 0, .tv_nsec = 350000000};
+            struct timespec pause = {.tv_sec = 1, .tv_nsec = 600000000};
             nanosleep(&pause, NULL);
 #endif
             allow_admission = 1;

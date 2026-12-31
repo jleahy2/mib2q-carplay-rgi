@@ -13,20 +13,22 @@ int main(void) {
     assert(alt_command_select(&q, now) == ALT_COMMAND_ZOOM);
     alt_zoom_take(&q, now, &dispatch);
     assert(dispatch.direction == 1 && q.zoom_steps == 2);
-    assert(alt_command_select(&q, now + 49999) == ALT_COMMAND_NONE);
-    assert(alt_command_select(&q, now + 50000) == ALT_COMMAND_ZOOM);
+    assert(alt_command_select(&q, now + 599999) == ALT_COMMAND_NONE);
+    assert(alt_command_select(&q, now + 600000) == ALT_COMMAND_ZOOM);
     assert(!alt_zoom_offer(&q, 1, -2, now + 10000));
     assert(!alt_zoom_dispatch_valid(&q, &dispatch, now + 10000));
-    assert(q.zoom_steps == -2 && alt_command_select(&q, now + 10000) == ALT_COMMAND_ZOOM);
-    alt_zoom_take(&q, now + 10000, &dispatch);
+    /* A reversal replaces the pending steps but keeps the distance to the last one. */
+    assert(q.zoom_steps == -2 && alt_command_select(&q, now + 10000) == ALT_COMMAND_NONE);
+    assert(alt_command_select(&q, now + 600000) == ALT_COMMAND_ZOOM);
+    alt_zoom_take(&q, now + 600000, &dispatch);
     assert(dispatch.direction == 0);
-    assert(!alt_zoom_offer(&q, 1, -127, now + 12000));
+    assert(!alt_zoom_offer(&q, 1, -127, now + 602000));
     assert(q.zoom_steps == -ALT_ZOOM_PENDING_MAX);
-    assert(alt_command_select(&q, now + 300000) == ALT_COMMAND_NONE && !q.zoom_steps);
-    assert(!alt_zoom_offer(&q, 1, 1, now + 400000));
-    alt_zoom_take(&q, now + 400000, &dispatch);
-    assert(!alt_zoom_offer(&q, 1, -1, now + 400001));
-    assert(!alt_zoom_dispatch_valid(&q, &dispatch, now + 400001));
+    assert(alt_command_select(&q, now + 2200000) == ALT_COMMAND_NONE && !q.zoom_steps);
+    assert(!alt_zoom_offer(&q, 1, 1, now + 2300000));
+    alt_zoom_take(&q, now + 2300000, &dispatch);
+    assert(!alt_zoom_offer(&q, 1, -1, now + 2300001));
+    assert(!alt_zoom_dispatch_valid(&q, &dispatch, now + 2300001));
     /* Zoom does not consume the 32 retained-command slots. */
     item.gen = 1;
     item.key = ALT_COMMAND_GENERIC;
@@ -42,10 +44,10 @@ int main(void) {
     assert(!alt_command_offer(&q, item, &replaced, &has));
     item.key = ALT_COMMAND_IDR;
     assert(!alt_command_offer(&q, item, &replaced, &has));
-    int choice = alt_command_select(&q, now + 400001);
+    int choice = alt_command_select(&q, now + 2300001);
     assert(choice >= 0 && q.items[choice].key == ALT_COMMAND_IDR);
     alt_command_take(&q, (unsigned)choice, &item);
-    choice = alt_command_select(&q, now + 400001);
+    choice = alt_command_select(&q, now + 2300001);
     assert(choice >= 0 && q.items[choice].key == ALT_COMMAND_VIEW_AREA);
     /* Advancing/revoking the owner clears old zoom and pending state. */
     unsigned old_count = q.count;

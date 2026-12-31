@@ -119,6 +119,8 @@
 #define CMD_ALT_ZOOM            0x0110  /* binary [int8 signed MapScale step]  */
                                         /* hook emits UUID-addressed           */
                                         /* changeMapZoomLevel (0=in, 1=out)    */
+                                        /* optional byte 1 = 1: head unit step,*/
+                                        /* not subject to ALTSCREEN_ZOOM_INVERT*/
 #define CMD_ALT_ZONE            0x0111  /* [u8 0=full/1=sport/2=classic][u16 LE durationMs] */
                                         /* hook maps each mode to the matching */
                                         /* primary+adjacent viewAreas          */
@@ -126,7 +128,11 @@
                                         /* binary [u8 mode][i32 LE status]     */
                                         /* status 0 = phone applied it, else   */
                                         /* OSStatus/send error                 */
-/* 0x0113..0x0115 remain reserved (zoom uses the deployed 0x0110 ABI). */
+#define CMD_ALT_ZOOM_ACK        0x0113  /* hook→Java: one zoom step left the   */
+                                        /* pacing queue                        */
+                                        /* binary [i8 +1=out/-1=in][i32 LE     */
+                                        /* send status, 0 = handed to SDK]     */
+/* 0x0114..0x0115 remain reserved. */
 #define CMD_ALT_RGI             0x0116  /* binary [u8 0=off 1=on] — Java's     */
                                         /* confirmed RGI presentation; hook    */
                                         /* picks the Maps cluster URL (showUI) */

@@ -1806,6 +1806,7 @@ static int alt_add_response_stream(void *responseParams, void *streamDesc)
 
 #define ALT_HDR_SIZE  128
 #define ALT_MAX_BODY  (4u * 1024 * 1024)
+static volatile uint32_t g_alt_video_frames, g_alt_video_bytes; /* for alt_zoom_log */
 #if ENABLE_LOGGING || ENABLE_ALTSCREEN_PACE_TRACE
 static uint64_t alt_pace_now_us(void)
 {
@@ -2083,6 +2084,8 @@ static void alt_recv_loop(altslot_t *slot, int fd, uint32_t av_gen)
                          nframes, bodySize);
             }
             ++nframes;
+            (void)__sync_fetch_and_add(&g_alt_video_frames, 1u);
+            (void)__sync_fetch_and_add(&g_alt_video_bytes, (uint32_t)bodySize);
             /* Recovery retries are generation-scoped and timer-driven by the
              * forwarder, including when this phone scene produces no frames. */
 #if ENABLE_LOGGING || ENABLE_ALTSCREEN_PACE_TRACE
@@ -3410,8 +3413,8 @@ HOOK_EXPORT int AirPlayReceiverSessionSetNightMode(void *session, uint8_t night,
  * CRSUIClusterZoomAction. Its wire values are 0=zoom in and nonzero=zoom out.
  *
  * Keep command id 0x0110 so the Java code already running on the HU continues to
- * work without a Java restart. Old Java sends two bytes [step,0]; the second byte
- * is deliberately ignored. A rare accumulated BAP delta (for example -2) is
+ * work without a Java restart. Old Java sends two bytes [step,0]; a zero second byte
+ * changes nothing. A rare accumulated BAP delta (for example -2) is
  * accumulated as bounded pending intent. The shared worker paces semantic
  * actions, drops an old unsent direction on reversal, and never replays stale
  * zoom into a new generation. iOS still owns the actual map animation. */
@@ -3426,7 +3429,8 @@ static void zoom_on_cmd(uint16_t type, uint8_t flags, const uint8_t *payload, ui
     step = (int)(int8_t)payload[0];
     if (!step)
         return;
-    if (env_on("ALTSCREEN_ZOOM_INVERT"))
+    /* byte 1 == 1: the zoom memory replays steps in the direction we reported. */
+    if (!(len >= 2 && payload[1] == 1) && env_on("ALTSCREEN_ZOOM_INVERT"))
         step = -step;
     rc = alt_command_zoom(0, step);
     LOG_INFO(LOG_MODULE, "cluster zoom step=%d scheduled rc=%d%s uuid=%s", step, rc,
