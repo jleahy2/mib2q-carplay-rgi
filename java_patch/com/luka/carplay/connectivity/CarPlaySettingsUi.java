@@ -345,8 +345,9 @@ public final class CarPlaySettingsUi {
     /* 2509933 reserved (formerly Controls header, split into Touchpad + Buttons). */
     private static final int INTERNAL_ID_SEC_TOUCHPAD     = 2509934;
     private static final int INTERNAL_ID_SEC_BUTTONS      = 2509935;
+    private static final int INTERNAL_ID_SEC_STARTUP      = 2509936;
 
-    // HMIConnectivityEvoHigh string table slots 1500..1608 (text ids 2501500..2501608)
+    // HMIConnectivityEvoHigh string table slots 1500..1609 (text ids 2501500..2501609)
     public static final int TEXT_TITLE                  = 2501500;
     public static final int TEXT_SPATIAL                = 2501501;
     public static final int TEXT_SPATIAL_HINT           = 2501502;
@@ -456,7 +457,8 @@ public final class CarPlaySettingsUi {
     public static final int TEXT_START_SCREEN_HINT            = 2501606;
     public static final int TEXT_AUTO_PLAY                    = 2501607;
     public static final int TEXT_AUTO_PLAY_HINT               = 2501608;
-    private static final int TEXT_LAST                        = TEXT_AUTO_PLAY_HINT;
+    public static final int TEXT_SECTION_STARTUP              = 2501609;
+    private static final int TEXT_LAST                        = TEXT_SECTION_STARTUP;
 
     /* Rows and choices in ConsoleKeyCarPlay.KEY_* / ACTION_* order; Off shares the UpMix text. */
     private static final int[] KEY_LABEL_TEXTS = new int[]{
@@ -574,7 +576,8 @@ public final class CarPlaySettingsUi {
         "iPhone decides",
         "First CarPlay screen after connecting",
         "Auto-Play Music",
-        "Play music when CarPlay connects"
+        "Play music when CarPlay connects",
+        "Startup"
     };
 
     private static final int[] SUBMENU_BITMAPS = new int[]{39, 39, 39, 39};
@@ -2989,6 +2992,10 @@ public final class CarPlaySettingsUi {
             menu.addWithPosition(wifiInternetItem, pos++);
             wifiInternetMenuItem = wifiInternetItem;
 
+            // --- Section 2: Startup ---
+            menu.addWithPosition(createSectionHeaderItem(terminal, TEXT_SECTION_STARTUP,
+                INTERNAL_ID_SEC_STARTUP, true), pos++);
+
             MenuItemController startScreenItem = createComboItem(terminal, MODEL_START_SCREEN,
                 TEXT_START_SCREEN, new int[]{TEXT_START_SCREEN_AUTO, TEXT_KEY_ACTION_HOME,
                     TEXT_KEY_ACTION_MAPS, TEXT_KEY_ACTION_NOWPLAYING},
@@ -3001,7 +3008,7 @@ public final class CarPlaySettingsUi {
             registerScreenView(screen, MODEL_AUTO_PLAY, autoPlayItem);
             menu.addWithPosition(autoPlayItem, pos++);
 
-            // --- Section 2: Audio ---
+            // --- Section 3: Audio ---
             // Always retain the audio rows and their persisted values. Availability
             // only controls native enabled state, never the screen's widget tree.
             menu.addWithPosition(createSectionHeaderItem(terminal, TEXT_SECTION_AUDIO,
@@ -3024,7 +3031,7 @@ public final class CarPlaySettingsUi {
             menu.addWithPosition(upmixItem, pos++);
             upmixMenuItem = upmixItem;
 
-            // --- Section 3: Cluster & Navigation ---
+            // --- Section 4: Cluster & Navigation ---
             menu.addWithPosition(createSectionHeaderItem(terminal, TEXT_SECTION_CLUSTER,
                 INTERNAL_ID_SEC_CLUSTER, true), pos++);
 
@@ -3089,7 +3096,7 @@ public final class CarPlaySettingsUi {
             registerScreenView(screen, MODEL_DEST_SHARING, destSharingItem);
             menu.addWithPosition(destSharingItem, pos++);
 
-            // --- Section 4: Touchpad ---
+            // --- Section 5: Touchpad ---
             menu.addWithPosition(createSectionHeaderItem(terminal, TEXT_SECTION_TOUCHPAD,
                 INTERNAL_ID_SEC_TOUCHPAD, true), pos++);
 
@@ -3120,7 +3127,7 @@ public final class CarPlaySettingsUi {
             menu.addWithPosition(cursorDoubleTapItem, pos++);
             cursorDoubleTapMenuItem = cursorDoubleTapItem;
 
-            // --- Section 5: Buttons ---
+            // --- Section 6: Buttons ---
             menu.addWithPosition(createSectionHeaderItem(terminal, TEXT_SECTION_BUTTONS,
                 INTERNAL_ID_SEC_BUTTONS, true), pos++);
 

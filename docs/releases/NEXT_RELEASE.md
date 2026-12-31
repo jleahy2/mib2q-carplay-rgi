@@ -69,10 +69,9 @@ This update adds Cluster Scale, 30 FPS wireless maps, Apple Maps destination sha
 
 ### 🎨 MMI UI, Album Art & Favourite Buttons `1–8`
 
-- **Start Screen.** Choose the first CarPlay screen of each connection under **CarPlay settings → Connection → Start Screen**: **CarPlay Home**, **Maps** or **Now Playing**. The default is **Now Playing**; **iPhone decides** keeps the previous behaviour.
-- **Start Screen.** Choose the first CarPlay screen of each connection under **CarPlay settings → Connection → Start Screen**: **CarPlay Home**, **Maps** or **Now Playing**. The default, **iPhone decides**, keeps the previous behaviour.
+- **Start Screen.** Choose the first CarPlay screen of each connection under **CarPlay settings → Startup → Start Screen**: **CarPlay Home**, **Maps** or **Now Playing**. The default is **Now Playing**; **iPhone decides** keeps the previous behaviour.
 - **M.I.B. stays open.** CarPlay no longer takes the screen while the Green Engineering Menu is open, for example when the iPhone connects during an installation.
-- **Auto-Play Music.** The MMI presses Play when no music is running after connecting, whatever the car played last, or it stops again within seconds. On by default; turn it off under **CarPlay settings → Connection → Auto-Play Music**. Switching the MMI off and on while CarPlay stays connected counts as connecting and also opens CarPlay on the Start Screen.
+- **Auto-Play Music.** The MMI presses Play when no music is running after connecting, whatever the car played last, or it stops again within seconds. On by default; turn it off under **CarPlay settings → Startup → Auto-Play Music**. Switching the MMI off and on while CarPlay stays connected counts as connecting and also opens CarPlay on the Start Screen.
 - **Cluster map zoom is remembered.** The zoom set with the left steering-wheel roller is set again on the next connection. Quick turns of the roller no longer lose steps on the iPhone: they are sent one after the other.
 - **MEDIA key follows what is playing.** While a USB stick or another car source plays, a short press opens Audi's Media instead of CarPlay. The source popup there now includes CarPlay, right after the current source.
 - **Cleaner CarPlay settings layout.** The **Controls** section is now split into two clear groups — **Touchpad** (*Touchpad Mode*, *Cursor Speed*) and **Buttons** (*MENU/NAV/MEDIA/TEL/RADIO remappings*, *Hold Key for Car Function*, *Assign App to Favorite*) — across all 25 MMI languages.
