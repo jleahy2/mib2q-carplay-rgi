@@ -13,6 +13,7 @@
  * iPhone then plays on (same log).  A second request in between could undo that, so the music is only
  * helped (RETURN) when a car source is playing or the car still has the audio after RETURN_MS.  Once
  * the iPhone has it, PLAY hands over to Auto-Play Music.
+ * The Green Engineering Menu stays open (M.I.B. may be running a script in it).
  * A console key or CarPlay control used after the wake, a call or Siri, and another standby keep CarPlay closed;
  * once it is open, only a car source chosen by key stops the music.
  *
@@ -90,6 +91,9 @@ public final class CarPlayWakeResume {
         this.owner = owner;
         if (this.answerMs == 0L) this.answerMs = now;
     }
+
+    /** The MMI came back on a screen that CarPlay must not replace. */
+    public synchronized void cancel(String reason) { if (this.waiting && !this.opened) finish(reason); }
 
     /** The session ended; the next one starts from scratch. */
     public synchronized void reset() {

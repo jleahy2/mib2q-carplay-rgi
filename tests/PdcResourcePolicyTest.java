@@ -284,6 +284,32 @@ public final class PdcResourcePolicyTest {
         }
         throw new AssertionError("missing method " + type + "." + method);
     }
+    static void checkMenu(Fixture f) throws Exception {
+        Method m = HighPriorityResourceTracker.class.getDeclaredMethod("checkServiceMenu"); m.setAccessible(true);
+        m.invoke(f.tracker);
+    }
+    /** The Green Engineering Menu keeps the iPhone off the screen, like the camera does. */
+    static void serviceMenu() throws Exception {
+        Fixture f = new Fixture();
+        f.tracker.deinit();     /* only the checks below */
+        f.state.setOwnerForResource(Resource.SCREEN, ResourceOwner.MAINUNIT);
+        f.screenId = 46; checkMenu(f);
+        check(!f.restricted(), "main menu restricted CarPlay");
+        f.screenId = 1600001; checkMenu(f); checkMenu(f);
+        check(f.restricted() && f.wizard.writes == 0, "engineering menu does not keep the screen");
+        f.tracker.processMsg(108); f.tracker.processMsg(107); checkMenu(f);
+        check(f.restricted(), "end of the camera gave the menu's screen away");
+        f.screenId = 46; checkMenu(f);
+        check(!f.restricted(), "CarPlay locked out after the menu");
+        f.state.setOwnerForResource(Resource.SCREEN, ResourceOwner.DEVICE);
+        f.screenId = 1600001; checkMenu(f);
+        check(!f.restricted(), "restricted before CarPlay handed the screen over");
+        f.state.setOwnerForResource(Resource.SCREEN, ResourceOwner.MAINUNIT); checkMenu(f);
+        check(f.restricted(), "menu over CarPlay does not keep the screen");
+        f.screenId = -2; checkMenu(f);
+        check(!f.restricted(), "a failed screen query locked CarPlay out");
+        System.out.println("Engineering menu: CarPlay stays off the screen until it is closed PASS");
+    }
     static class Choice {
         int value, writes;
         final ChoiceModelApp model = proxy(ChoiceModelApp.class, (name,args) -> {
@@ -318,8 +344,13 @@ public final class PdcResourcePolicyTest {
         Screen current = carplay;
         Screen connected = carplay;
         int pendingScreenId = -1;
+        volatile int screenId = 3200000;
         final IScreenManager screenManager = proxy(IScreenManager.class, (name,args) -> {
             if (name.equals("getCurrentConnectedScreen")) return connected;
+            if (name.equals("getCurrentScreenId")) {
+                if (screenId == -2) throw new IllegalStateException("no screen manager");
+                return screenId;
+            }
             if (name.equals("isScreenChangePending")) return pendingScreenId != -1;
             if (name.equals("getPendingScreenId")) return pendingScreenId;
             throw new AssertionError("unexpected screen manager call " + name);
@@ -346,6 +377,7 @@ public final class PdcResourcePolicyTest {
             });
             IContext context = proxy(IContext.class, (name,args) -> {
                 if (name.equals("getDeviceManager")) return manager;
+                if (name.equals("getFramework")) return proxy(IFrameworkAccess.class, (n,a) -> hmi);
                 if (name.equals("getChoiceModel")) {
                     int id = (Integer)args[0];
                     if (id == ICoreTerminalModeModelBank.SWITCH_TO_MAIN_WIZARD_CHOICE) return wizard.model;
@@ -485,5 +517,6 @@ public final class PdcResourcePolicyTest {
             "timed-out show left its queued AP exception valid");
         PdcSmallStageGuard.parkingStopped();
         System.out.println("PdcResourcePolicyTest: PASS (stock properties, commands and SCREEN state)");
+        serviceMenu();
     }
 }

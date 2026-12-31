@@ -1,6 +1,7 @@
 package de.audi.app.terminalmode.interapp;
 
 import com.luka.carplay.pdc.PdcSmallStageGuard;
+import com.luka.carplay.core.ServiceMenuGuard;
 import com.luka.carplay.framework.Log;
 import de.audi.app.terminalmode.CommandListHelper;
 import de.audi.app.terminalmode.IContext;
@@ -30,8 +31,11 @@ import de.audi.atip.utils.reactive.properties.Property;
 import de.audi.atip.utils.reactive.properties.PropertyFactory;
 import de.audi.tghu.command.CommandList;
 import de.esolutions.fw.util.commons.Buffer;
+import java.util.Timer;
+import java.util.TimerTask;
 
-/** Stock MU1316 resource policy, with one standalone-OPS exception for CarPlay. */
+/** Stock MU1316 resource policy, with one standalone-OPS exception for CarPlay and
+ * the Green Engineering Menu as one more reason to keep the screen (ServiceMenuGuard). */
 public class HighPriorityResourceTracker
     extends DefaultPowerEventListener
     implements ITerminalModeComponent,
@@ -40,6 +44,8 @@ public class HighPriorityResourceTracker
     private final Property eCallActive;
     private final Property clampSOff;
     private final Property rvcActive;
+    private final Property serviceMenuOpen;
+    private Timer serviceMenuTimer;
     private final IServiceManager serviceManager;
     private final CommandListHelper commandListHelper;
     private final IContext context;
@@ -76,6 +82,7 @@ public class HighPriorityResourceTracker
         this.eCallActive = propertyfactory.createProperty("eCallActive", new Boolean(false));
         this.clampSOff = propertyfactory.createProperty("clampSOff", new Boolean(false));
         this.rvcActive = propertyfactory.createProperty("rvcActive", new Boolean(false));
+        this.serviceMenuOpen = propertyfactory.createProperty("serviceMenuOpen", new Boolean(false));
         this.diagnosisCommandProvider = new IDiagnosisCommandProvider() {
             public String[] getDiagKeys() {
                 return new String[]{
@@ -129,20 +136,22 @@ public class HighPriorityResourceTracker
                     }
                 }
             );
-        Observables.combineLatest(this.eCallActive, this.clampSOff, this.rvcActive)
+        Observables.combineLatest(this.eCallActive, this.clampSOff, this.rvcActive, this.serviceMenuOpen)
             .using(
-                new Observables.Combinator3() {
-                    public Object combine(Object a, Object b, Object c) {
+                new Observables.Combinator4() {
+                    public Object combine(Object a, Object b, Object c, Object d) {
                         boolean obool = ((Boolean)a).booleanValue();
                         boolean obool1 = ((Boolean)b).booleanValue();
                         boolean obool2 = ((Boolean)c).booleanValue();
-                        boolean flag = obool || obool1 || obool2;
+                        boolean obool3 = ((Boolean)d).booleanValue();
+                        boolean flag = obool || obool1 || obool2 || obool3;
                         String s = !flag
                             ? "not blocked"
                             : new Buffer()
                                 .append(obool ? "eCallActive" : "")
                                 .append(obool1 ? "clampSOff" : "")
                                 .append(obool2 ? "rvcActive" : "")
+                                .append(obool3 ? "serviceMenuOpen" : "")
                                 .toString();
                         HighPriorityResourceTracker.this.lc.log(1000000, "[HighPriorityResourceTracker.combine] %1 ", s);
                         return new Boolean(flag);
@@ -160,9 +169,32 @@ public class HighPriorityResourceTracker
                     }
                 }
             });
+        this.serviceMenuTimer = new Timer(true);
+        this.serviceMenuTimer.schedule(new TimerTask() {
+            public void run() {
+                HighPriorityResourceTracker.this.checkServiceMenu();
+            }
+        }, ServiceMenuGuard.POLL_MS, ServiceMenuGuard.POLL_MS);
     }
 
     public void deinit() {
+        if (this.serviceMenuTimer != null) this.serviceMenuTimer.cancel();
+        this.serviceMenuTimer = null;
+    }
+
+    private void checkServiceMenu() {
+        try {
+            boolean blocked = ((Boolean)this.serviceMenuOpen.get()).booleanValue();
+            boolean open = ServiceMenuGuard.isOpen(this.context.getFramework());
+            boolean block = open && ServiceMenuGuard.shouldBlock(blocked, open,
+                this.stateHandler.getCurrentState().isResourceOwnerDevice(Resource.SCREEN));
+            if (block == blocked) return;
+            Log.w("ServiceMenu", block ? "engineering menu open: CarPlay stays off the screen"
+                : "engineering menu closed: CarPlay may use the screen again");
+            this.serviceMenuOpen.accept(block ? Boolean.TRUE : Boolean.FALSE);
+        } catch (Throwable t) {
+            /* never end the timer */
+        }
     }
 
     public void updateEcallState(int i, IEcallState iecallstate) {

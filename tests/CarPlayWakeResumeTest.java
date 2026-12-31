@@ -93,6 +93,11 @@ public final class CarPlayWakeResumeTest {
 
         gen = wake(w);
         w.onAudioOwner(1, T0 + 1000);
+        w.cancel("menu");
+        check(run(w, gen, 1400, 9000, true, false) == -1L, "the engineering menu stays");
+
+        gen = wake(w);
+        w.onAudioOwner(1, T0 + 1000);
         w.onStandby(true);
         check(run(w, gen, 1400, 9000, true, false) == -1L, "off again");
         int next = w.onWake(T0 + 5000);

@@ -60,6 +60,7 @@ import com.luka.carplay.core.CarPlayMusicReturn;
 import com.luka.carplay.core.CarPlayStartModeGate;
 import com.luka.carplay.core.CarPlayStartScreen;
 import com.luka.carplay.core.CarPlayWakeResume;
+import com.luka.carplay.core.ServiceMenuGuard;
 import com.luka.carplay.framework.Log;
 import com.luka.carplay.input.CursorPad;
 import com.luka.carplay.input.TouchpadController;
@@ -533,6 +534,9 @@ public class CarplayDSILifecycleController extends AbstractDSIController impleme
         private void pollWakeResume(int gen) {
             try {
                 if (!CarPlaySettingsUi.isAutoPlayEnabled()) return;
+                if (ServiceMenuGuard.isOpen(this.this$0.fw)) {
+                    this.this$0.dsiCarPlayListener.wakeResume.cancel("the engineering menu is open");
+                }
                 int what = this.this$0.dsiCarPlayListener.wakeResume.poll(gen, System.currentTimeMillis(),
                     this.startModeGate.getState() == CarPlayStartModeGate.STATE_ACTIVE,
                     appStatePhoneOrSpeech || mainAudioPhoneOrSpeech || GatedPhoneService.hasActiveCalls(),
